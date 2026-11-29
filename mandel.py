@@ -4,6 +4,7 @@ import pygame
 import time
 import math
 import gmpy2
+import sys
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
@@ -47,7 +48,7 @@ for i in range(800):
     data_mask[1, :, i] = (i - 400) / 400
 
 # make export folder
-whereami = pathlib.Path(__file__).resolve()
+whereami = pathlib.Path(sys.executable if getattr(sys, "frozen", None) else __file__).resolve()
 image_outputs = whereami.parent/"renders"
 image_outputs.mkdir(exist_ok=True)
 
@@ -221,7 +222,7 @@ def update(a, b, c, d):
     img_info.add_text("zoom", str(c))
     img_info.add_text("iter", str(d))
 
-    img.save(f"renders/{sci(math.ceil(1/c))}|{d}-iters.png", pnginfo=img_info)
+    img.save(f"{whereami.parent}/renders/{sci(math.ceil(1/c))}|{d}-iters.png", pnginfo=img_info)
     print("rendering took", round(time.perf_counter() - t, 3), "seconds")
     image.blit(data)
     pygame.display.update()
