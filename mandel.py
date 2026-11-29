@@ -1,10 +1,11 @@
 import numpy as np
-import colorsys
+import pathlib
 import pygame
 import time
 import math
 import gmpy2
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 pygame.init()
 image = pygame.display.set_mode((1200, 800))
@@ -44,6 +45,15 @@ for i in range(1200):
     data_mask[0, i, :] = (i - 600) / 400
 for i in range(800):
     data_mask[1, :, i] = (i - 400) / 400
+
+# make export folder
+whereami = pathlib.Path(__file__).resolve()
+image_outputs = whereami.parent/"renders"
+image_outputs.mkdir(exist_ok=True)
+
+def sci(x):
+    if x < 1000: return x
+    return f"{round(x / (10 ** gmpy2.floor(gmpy2.log10(x))), 6)}e{round(gmpy2.floor(gmpy2.log10(x)))}"
 
 def populate_data(rcenter = -0.5, icenter = 0, scale = 1):
     data = np.zeros((2, 1200, 800))
@@ -182,9 +192,10 @@ def update(a, b, c, d):
     global mandel, updated, glob_iter, TIME_RENDERS, data
     t = time.perf_counter()
     perturb = False
-    if c > 1e-14:
+    if c > 1e-10:
         mandel = mandelbrot(populate_data(float(a), float(b), float(c)), d)
     else:
+        print("rendering using perturbation")
         mandel = mandel_highprec(a, b, c, d)
         perturb = True
     pixels = None
@@ -202,7 +213,15 @@ def update(a, b, c, d):
                 image.blit(loading, loading.get_rect(center=(50, 10)))
             pygame.display.update()
             since_last_update = time.time()
-            
+
+    img = Image.fromarray(np.swapaxes(COLORS[np.floor(pixels / d * 1530).astype(np.uint16)].astype(np.uint8), 0, 1))
+    img_info = PngInfo()
+    img_info.add_text("real", str(a))
+    img_info.add_text("imag", str(b))
+    img_info.add_text("zoom", str(c))
+    img_info.add_text("iter", str(d))
+
+    img.save(f"renders/{sci(math.ceil(1/c))}|{d}.png", pnginfo=img_info)
     print("rendering took", round(time.perf_counter() - t, 3), "seconds")
     image.blit(data)
     pygame.display.update()
