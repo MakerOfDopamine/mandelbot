@@ -60,7 +60,7 @@ def populate_data(rcenter = -0.5, icenter = 0, scale = 1):
     data[0].fill(rcenter)
     data[1].fill(icenter)
     np.add(data, data_mask * scale, out=data)
-    return data[0], data[1]
+    return data
 
 def col_abs_val(c):
     return np.array(colorsys.hls_to_rgb(abs(c) % 1, 0.5, 1)) * 255
@@ -165,7 +165,7 @@ def draw(data, it, outfile = None):
     return pixels
 
 def mandelbrot(data, iters = 50):
-    c = np.array(data)
+    c = data
     final_count = np.zeros(c.shape[1:])
     final_count.fill(iters)
     z = np.zeros(c.shape)
