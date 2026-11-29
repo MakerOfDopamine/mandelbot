@@ -221,7 +221,7 @@ def update(a, b, c, d):
     img_info.add_text("zoom", str(c))
     img_info.add_text("iter", str(d))
 
-    img.save(f"renders/{sci(math.ceil(1/c))}|{d}.png", pnginfo=img_info)
+    img.save(f"renders/{sci(math.ceil(1/c))}|{d}-iters.png", pnginfo=img_info)
     print("rendering took", round(time.perf_counter() - t, 3), "seconds")
     image.blit(data)
     pygame.display.update()
@@ -325,11 +325,8 @@ while window_running:
                 center_coords = ((center[0] - 600) * settings[2] / 400, (center[1] - 400) * settings[2] / 400)
 
                 settings = (settings[0] + center_coords[0], settings[1] + center_coords[1], settings[2] * (bottom_right[1] - top_left[1]) / 800)
-                #print(top_left, bottom_right, center_coords, settings)
-                #print("updating")
                 is_selecting = False
                 update(*settings, glob_iter)
-                #print("finished")
                 selected_position = (0, 0)
 
         if is_dragging and event.type == pygame.MOUSEBUTTONUP:
@@ -343,7 +340,6 @@ while window_running:
 
     if updated:
         print("last updated at", *settings, "with max iter", glob_iter)
-        #pygame.surfarray.blit_array(data, np.swapaxes(mandel, 0, 1))
         updated = False
     
     if is_selecting:
@@ -355,7 +351,7 @@ while window_running:
         )
 
         image.blit(data)
-        pygame.draw.rect(image, (120, 120, 120, 255), select_box, 1)
+        pygame.draw.rect(image, (100, 100, 100, 255), select_box, 1)
 
     if is_dragging:
         image.blit(CLEAR)
