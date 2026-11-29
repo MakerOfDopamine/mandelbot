@@ -181,7 +181,7 @@ def mandelbrot(data, iters = 50):
         np.subtract(z2[0, :, :], z2[1, :, :], out=z[0, :, :], where=nesc)
 
         np.add(z, c, out=z, where=nesc)
-        final_count[esc] -= 1
+        np.fmin(final_count, i, out=final_count, where=esc)
 
         yield final_count
 
@@ -212,42 +212,53 @@ def mandel_highprec(data, zoom, iters = 50):
 
         ref_orbit.append((zr, zi))
 
-    print("computed reference orbit")
+    #print("computed reference orbit")
 
+    '''
     epsilons_r = np.zeros((1200, 800), dtype=gmpy2.mpfr)
     epsilons_i = np.zeros((1200, 800), dtype=gmpy2.mpfr)
     deltas_r = np.array(data_mask[0, :, :], dtype=gmpy2.mpfr)
     deltas_i = np.array(data_mask[1, :, :], dtype=gmpy2.mpfr)
+    '''
+    ref_orbit = np.array(ref_orbit, dtype=np.float64)
+    epsilons_r = np.zeros((1200, 800))
+    epsilons_i = np.zeros((1200, 800))
+    deltas_r = np.array(data_mask[0, :, :])
+    deltas_i = np.array(data_mask[1, :, :])
 
-    epsilons_r[:] = gmpy2.mpfr(0)
-    epsilons_i[:] = gmpy2.mpfr(0)
+    epsilons_r[:] = 0
+    epsilons_i[:] = 0
 
-    _v = np.vectorize(gmpy2.mpfr)
-    deltas_r[:] = _v(deltas_r * zoom)
-    deltas_i[:] = _v(deltas_i * zoom)
+    deltas_r *= zoom
+    deltas_i *= zoom
 
-    print(ref_orbit, deltas_r[500, 300], deltas_i[500, 300])
-
-    escaped = np.zeros((1200, 800))
-    escaped.fill(iters)
+    #print(ref_orbit, deltas_r[500, 300], deltas_i[500, 300])
+    posr = np.zeros((1200, 800))
+    posi = np.zeros((1200, 800))
+    escape_iters = np.zeros((1200, 800))
+    escape_iters.fill(iters)
+    nescaped = np.zeros((1200, 800), dtype=np.bool)
+    nescaped.fill(1)
+    posr2 = np.zeros((1200, 800))
     for i in range(iters):
         epsilons_r, epsilons_i = (
             2.0 * (ref_orbit[i][0] * epsilons_r - ref_orbit[i][1] * epsilons_i) + epsilons_r * epsilons_r - epsilons_i * epsilons_i + deltas_r, 
             2.0 * (epsilons_r * ref_orbit[i][1] + epsilons_i * ref_orbit[i][0] + epsilons_r * epsilons_i) + deltas_i
         )
-        
-        posr = epsilons_r + ref_orbit[i+1][0]
-        posi = epsilons_i + ref_orbit[i+1][1]
+
+        np.add(epsilons_r, ref_orbit[i+1][0], out=posr, where=nescaped)
+        np.add(epsilons_i, ref_orbit[i+1][1], out=posi, where=nescaped)      
 
         posr2 = posr * posr
         posi2 = posi * posi
 
-        escaped[posr2 + posi2 > 4] -= 1
-        print(posr[500, 300], posi[500, 300], i)
+        nescaped = posr2 + posi2 < 4
+        escape_iters[np.logical_not(nescaped)] -= 1
+        #print(posr[500, 300], posi[500, 300], i)
 
-        print("iteration", i)
+        #print("iteration", i)
 
-    return escaped
+    return escape_iters
 
 def mandel_highprec_fixp(data, zoom, iters = 50):
     # Experiment on custom data types
@@ -256,18 +267,26 @@ def mandel_highprec_fixp(data, zoom, iters = 50):
 def update(a, b, c, d):
     global mandel, updated, glob_iter, TIME_RENDERS, data
     t = time.perf_counter()
-    mandel = mandelbrot(populate_data(a, b, c), d)
-    pixels = None
-    since_last_update = time.time()
-    for _ in range(d):
-        pixels = next(mandel)
-        if (time.time() - since_last_update > 0.05):
-            pygame.surfarray.blit_array(data, COLORS[np.floor(pixels / d * 1530).astype(np.uint16)])
-            image.blit(data)
-            pygame.draw.rect(image, (255, 255, 255), LOADING_BG)
-            image.blit(loading, loading.get_rect(center=(50, 10)))
-            pygame.display.update()
-            since_last_update = time.time()
+    if c > 1e-14:
+        mandel = mandelbrot(populate_data(a, b, c), d)
+        pixels = None
+        since_last_update = time.time()
+        for _ in range(d):
+            pixels = next(mandel)
+            if (time.time() - since_last_update > 0.05):
+                pygame.surfarray.blit_array(data, COLORS[np.floor(pixels / d * 1530).astype(np.uint16)])
+                image.blit(data)
+                pygame.draw.rect(image, (255, 255, 255), LOADING_BG)
+                image.blit(loading, loading.get_rect(center=(50, 10)))
+                pygame.display.update()
+                since_last_update = time.time()
+    else:
+        print("using perturbation")
+        pygame.draw.rect(image, (255, 255, 255), LOADING_BG)
+        image.blit(loading, loading.get_rect(center=(50, 10)))
+        pygame.display.update()
+        pixels = mandel_highprec(populate_data(a, b, c), c, d)
+        pygame.surfarray.blit_array(data, COLORS[np.floor(pixels / d * 1530).astype(np.uint16)])
             
     print("rendering took", round(time.perf_counter() - t, 3), "seconds")
     image.blit(data)
@@ -284,9 +303,9 @@ selected_position = []
 rect_other_corner = []
 
 '''
-update(-0.5, 0, 1, 10)
-hp_results = mandel_highprec(populate_data(-0.5, 0, 1), 1, 10)
-pygame.surfarray.blit_array(data, COLORS[np.floor(hp_results / 10 * 1530).astype(np.uint16)])
+#update(-0.5, 0, 1, 10)
+hp_results = mandel_highprec(populate_data(-0.5, 0, 1), 1, 100)
+pygame.surfarray.blit_array(data, COLORS[np.floor(hp_results / 100 * 1530).astype(np.uint16)])
 image.blit(data)
 pygame.display.update()
 time.sleep(10)
@@ -295,8 +314,8 @@ time.sleep(10)
 #settings = (Decimal(0), Decimal(-0.5), 1)
 settings = (-0.5, 0, 1)
 glob_iter = 50
-#settings = (-0.08100179833989508, -0.7585103961889802, 2.854753375053406e-13)
-#glob_iter = 25600
+#settings = (-0.6900787253882812, -0.37099518724882813, 2.8848828124999998e-08)
+#glob_iter = 308
 update(*settings, glob_iter)
 while window_running:
     for event in pygame.event.get():
