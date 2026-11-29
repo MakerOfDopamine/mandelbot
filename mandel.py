@@ -31,10 +31,13 @@ COLORS = np.append(COLORS, [[0, 0, 0]], axis=0)
 
 TIME_RENDERS = True
 LOADING_TEXT = "Rendering..."
+LOADING_TEXT_PERTURBED = "Rendering using Perturbation..."
 # pygame why you no render text
 loading_font = pygame.font.Font(None, 24)
 loading = loading_font.render(LOADING_TEXT, True, (0, 0, 0))
+loading_pt = loading_font.render(LOADING_TEXT_PERTURBED, True, (0, 0, 0))
 LOADING_BG = pygame.Rect(0, 0, 100, 20)
+LOADING_BG_PT = pygame.Rect(0, 0, 260, 20)
 
 data_mask = np.zeros((2, 1200, 800))
 for i in range(1200):
@@ -42,127 +45,12 @@ for i in range(1200):
 for i in range(800):
     data_mask[1, :, i] = (i - 400) / 400
 
-def limbing(n, z = None):
-    if n > 4294967290: raise ValueError("too big")
-    p = n.precision
-    limbs_needed = z if z else ((p + 1) // 32) + 1
-
-    limbed = np.zeros((limbs_needed), dtype=np.uint32)
-    for i in range(limbs_needed):
-        limbed[i] = (n - n % 1)
-        n %= 1
-        n *= (1 << 32)
-
-    return limbed
-
 def populate_data(rcenter = -0.5, icenter = 0, scale = 1):
     data = np.zeros((2, 1200, 800))
     data[0].fill(rcenter)
     data[1].fill(icenter)
     np.add(data, data_mask * scale, out=data)
     return data
-
-def col_abs_val(c):
-    return np.array(colorsys.hls_to_rgb(abs(c) % 1, 0.5, 1)) * 255
-
-def col_iters(c, mxi = 50):
-    #if c > mxi: raise ValueError("c > mxi")
-    return np.array(colorsys.hls_to_rgb(0.9 * ((c / mxi) % 1), (0 if c == mxi else 0.5), 1)) * 255
-
-def draw(data, it, outfile = None):
-    '''
-    def _v(m1, m2, hue):
-        hue = hue % 1.0
-        if hue < ONE_SIXTH:
-            return m1 + (m2-m1)*hue*6.0
-        if hue < 0.5:
-            return m2
-        if hue < TWO_THIRD:
-            return m1 + (m2-m1)*(TWO_THIRD-hue)*6.0
-        return m1
-    def hls_to_rgb(h, l, s):
-        if s == 0.0:
-            return l, l, l
-        if l <= 0.5:
-            m2 = l * (1.0+s)
-        else:
-            m2 = l+s-(l*s)
-        m1 = 2.0*l - m2
-        return (_v(m1, m2, h+ONE_THIRD), _v(m1, m2, h), _v(m1, m2, h-ONE_THIRD))
-    '''
-    ONE_THIRD = 1 / 3
-    ONE_SIXTH = 1 / 6
-    TWO_THIRD = 2 / 3
-
-    pixels = np.zeros(data.shape + (3,), dtype=np.float64)
-
-    black = (data >= it)
-    ref_hue = (data / it) * 0.9
-    scaled_hue = ref_hue * 255
-
-    # m2 = 0.5 * (1 + 1.0) = 1
-    # m1 = 1
-    # Red breakpoints: x > 5/6, x < 1/6, x < 1/3
-    # Green breakpoints: x < 1/6, x < 1/2, x < 2/3
-    # Blue breakpoints: x < 1/2 and x > 1/3, x < 5/6 and x > 1/3, x < 1/3
-    LT_ONE_SIXTH = (ref_hue <= ONE_SIXTH)
-    LT_ONE_THIRD = (ref_hue <= ONE_THIRD)
-    LT_ONE_HALF = (ref_hue <= 0.5)
-    LT_TWO_THIRD = (ref_hue <= TWO_THIRD)
-    LT_FIVE_SIXTH = (ref_hue <= (1 - ONE_SIXTH))
-
-    GT_ONE_SIXTH = np.logical_not(LT_ONE_SIXTH)
-    GT_ONE_THIRD = np.logical_not(LT_ONE_THIRD)
-    GT_ONE_HALF = np.logical_not(LT_ONE_HALF)
-    GT_TWO_THIRD = np.logical_not(LT_TWO_THIRD)
-    GT_FIVE_SIXTH = np.logical_not(LT_FIVE_SIXTH)
-
-    RED = pixels[:, :, 0]
-    GREEN = pixels[:, :, 1]
-    BLUE = pixels[:, :, 2]
-
-    scaled_hue_red = ((scaled_hue - 170 + 255) % 255)
-    scaled_hue_blue = ((scaled_hue + 170) % 255)
-
-    # Set red channel
-    np.add(RED, scaled_hue_red * 6, out=RED, where=np.logical_and(GT_TWO_THIRD, LT_FIVE_SIXTH))
-    np.add(RED, 255, out=RED, where=np.logical_or(GT_FIVE_SIXTH, LT_ONE_SIXTH))
-    np.add(RED, 255 - (scaled_hue_red - 128) * 6, out=RED, where=np.logical_and(GT_ONE_SIXTH, LT_ONE_THIRD))
-    
-    # Set green channel
-    np.add(GREEN, scaled_hue * 6, out=GREEN, where=LT_ONE_SIXTH)
-    np.add(GREEN, 255, out=GREEN, where=np.logical_and(GT_ONE_SIXTH, LT_ONE_HALF))
-    np.add(GREEN, 255 - (scaled_hue - 128) * 6, out=GREEN, where=np.logical_and(GT_ONE_HALF, LT_TWO_THIRD))
-
-    # Set blue channel
-    np.add(BLUE, scaled_hue_blue * 6, out=BLUE, where=np.logical_and(LT_ONE_HALF, GT_ONE_THIRD))
-    np.add(BLUE, 255, out=BLUE, where=np.logical_and(LT_FIVE_SIXTH, GT_ONE_HALF))
-    np.add(BLUE, 255 - (scaled_hue_blue - 128) * 6, out=BLUE, where=GT_FIVE_SIXTH)
-
-    # Redraw black pixels
-    np.minimum(RED, 0, out=RED, where=black)
-    np.minimum(GREEN, 0, out=GREEN, where=black)
-    np.minimum(BLUE, 0, out=BLUE, where=black)
-
-    pixels = pixels.astype(np.uint8)
-    '''
-    # Blending pixels
-    array_tl = pixels[:-1, :-1]
-    array_tr = pixels[:-1, 1:]
-    array_bl = pixels[1:, :-1]
-    array_br = pixels[1:, 1:]
-
-    out_pixels = np.zeros(pixels.shape)
-    out_pixels[0, :] = pixels[0, :]
-    out_pixels[:, 0] = pixels[:, 0]
-
-    out_pixels[1:, 1:] = (array_tl + array_tr + array_bl + array_br) / 4
-    out_pixels = out_pixels.astype(np.uint8)
-
-    '''
-    if outfile is not None:
-        Image.fromarray(pixels).save(outfile)
-    return pixels
 
 def mandelbrot(data, iters = 50):
     c = data
@@ -185,26 +73,27 @@ def mandelbrot(data, iters = 50):
 
         yield final_count
 
-def mandel_highprec(data, zoom, iters = 50):
+def mandel_highprec(rc, ic, zoom, iters = 50):
     # SLOW
     ctx = gmpy2.get_context()
     ctx.precision = max(53, math.ceil(16 - math.log2(zoom)))
-    c = np.array(data)
-    ref_cr = gmpy2.mpfr(c[0, 600, 400])
-    ref_ci = gmpy2.mpfr(c[1, 600, 400])
+    #c = np.array(data)
+    ref_cr = rc
+    ref_ci = ic
 
     zr = gmpy2.mpfr('0')
     zi = gmpy2.mpfr('0')
     ref_orbit = [(gmpy2.mpfr('0'), gmpy2.mpfr('0'))]
     INFINITY = gmpy2.mpfr('179769313486231590772930519078902473361797697894230657273430081157732675805500963132708477322407536021120113879871393357658789768814416622492847430639474124377767893424865485276302219601246094119453082952085005768838150682342462881473913110540827237163350510684586298239947245938479716304835356329624224137215')
     
+    K = 0
     for i in range(iters):
         zr2 = zr * zr
         zi2 = zi * zi
 
-        if (zr2 + zi2) > INFINITY:
-            for _ in range(iters - i):
-                ref_orbit.append((INFINITY, INFINITY))
+        if (zr2 + zi2) > 4:
+            # rebasing change
+            K = i
             break
 
         zi = 2 * zr * zi + ref_ci
@@ -212,14 +101,6 @@ def mandel_highprec(data, zoom, iters = 50):
 
         ref_orbit.append((zr, zi))
 
-    #print("computed reference orbit")
-
-    '''
-    epsilons_r = np.zeros((1200, 800), dtype=gmpy2.mpfr)
-    epsilons_i = np.zeros((1200, 800), dtype=gmpy2.mpfr)
-    deltas_r = np.array(data_mask[0, :, :], dtype=gmpy2.mpfr)
-    deltas_i = np.array(data_mask[1, :, :], dtype=gmpy2.mpfr)
-    '''
     ref_orbit = np.array(ref_orbit, dtype=np.float64)
     epsilons_r = np.zeros((1200, 800))
     epsilons_i = np.zeros((1200, 800))
@@ -240,53 +121,87 @@ def mandel_highprec(data, zoom, iters = 50):
     nescaped = np.zeros((1200, 800), dtype=np.bool)
     nescaped.fill(1)
     posr2 = np.zeros((1200, 800))
+
+    # fake iterations
+    m = np.zeros((1200, 800), dtype=np.uint32)
     for i in range(iters):
+        er2 = epsilons_r * epsilons_r
+        ei2 = epsilons_i * epsilons_i
+        eri = epsilons_r * epsilons_i
+
+        ref_rr = ref_orbit[:, 0][m] * epsilons_r
+        ref_ri = ref_orbit[:, 0][m] * epsilons_i
+        ref_ir = ref_orbit[:, 1][m] * epsilons_r
+        ref_ii = ref_orbit[:, 1][m] * epsilons_i
+
+        epsilons_r.fill(0)
+        epsilons_i.fill(0)
+
+        np.subtract(ref_rr, ref_ii, out=epsilons_r, where=nescaped)
+        np.multiply(epsilons_r, 2.0, out=epsilons_r, where=nescaped)
+        np.add(epsilons_r, er2, out=epsilons_r, where=nescaped)
+        np.subtract(epsilons_r, ei2, out=epsilons_r, where=nescaped)
+        np.add(epsilons_r, deltas_r, out=epsilons_r, where=nescaped)
+
+        np.add(ref_ri, ref_ir, out=epsilons_i, where=nescaped)
+        np.add(epsilons_i, eri, out=epsilons_i, where=nescaped)
+        np.multiply(epsilons_i, 2.0, out=epsilons_i, where=nescaped)
+        np.add(epsilons_i, deltas_i, out=epsilons_i, where=nescaped)
+
+        '''
         epsilons_r, epsilons_i = (
-            2.0 * (ref_orbit[i][0] * epsilons_r - ref_orbit[i][1] * epsilons_i) + epsilons_r * epsilons_r - epsilons_i * epsilons_i + deltas_r, 
+            2.0 * (ref_orbit[i][0] * epsilons_r - ref_orbit[i][1] * epsilons_i) + er2 - ei2 + deltas_r, 
             2.0 * (epsilons_r * ref_orbit[i][1] + epsilons_i * ref_orbit[i][0] + epsilons_r * epsilons_i) + deltas_i
         )
+        '''
 
-        np.add(epsilons_r, ref_orbit[i+1][0], out=posr, where=nescaped)
-        np.add(epsilons_i, ref_orbit[i+1][1], out=posi, where=nescaped)      
+        np.add(epsilons_r, ref_orbit[:, 0][m+1], out=posr, where=nescaped)
+        np.add(epsilons_i, ref_orbit[:, 1][m+1], out=posi, where=nescaped)      
 
         posr2 = posr * posr
         posi2 = posi * posi
 
-        nescaped = posr2 + posi2 < 4
-        escape_iters[np.logical_not(nescaped)] -= 1
-        #print(posr[500, 300], posi[500, 300], i)
+        mag = posr2 + posi2
+        mag_eps = er2 + ei2
+        nescaped = mag < 4
 
-        #print("iteration", i)
+        np.fmin(escape_iters, i, out=escape_iters, where=np.logical_not(nescaped))
 
-    return escape_iters
+        m += 1
 
-def mandel_highprec_fixp(data, zoom, iters = 50):
-    # Experiment on custom data types
-    size = math.ceil(max(96, 16 - math.log2(zoom)) / 32)
+        # rebasing check for pixels that get too close
+        rebase = np.logical_or(m == K, mag < mag_eps)
+
+        epsilons_r = np.where(rebase, posr, epsilons_r)
+        epsilons_i = np.where(rebase, posi, epsilons_i)
+        m = np.where(rebase, 0, m)
+
+        yield escape_iters
 
 def update(a, b, c, d):
     global mandel, updated, glob_iter, TIME_RENDERS, data
     t = time.perf_counter()
+    perturb = False
     if c > 1e-14:
-        mandel = mandelbrot(populate_data(a, b, c), d)
-        pixels = None
-        since_last_update = time.time()
-        for _ in range(d):
-            pixels = next(mandel)
-            if (time.time() - since_last_update > 0.05):
-                pygame.surfarray.blit_array(data, COLORS[np.floor(pixels / d * 1530).astype(np.uint16)])
-                image.blit(data)
+        mandel = mandelbrot(populate_data(float(a), float(b), float(c)), d)
+    else:
+        mandel = mandel_highprec(a, b, c, d)
+        perturb = True
+    pixels = None
+    since_last_update = time.time()
+    for _ in range(d):
+        pixels = next(mandel)
+        if (time.time() - since_last_update > 0.05):
+            pygame.surfarray.blit_array(data, COLORS[np.floor(pixels / d * 1530).astype(np.uint16)])
+            image.blit(data)
+            if perturb:
+                pygame.draw.rect(image, (255, 255, 255), LOADING_BG_PT)
+                image.blit(loading_pt, loading_pt.get_rect(center=(130, 10)))
+            else:
                 pygame.draw.rect(image, (255, 255, 255), LOADING_BG)
                 image.blit(loading, loading.get_rect(center=(50, 10)))
-                pygame.display.update()
-                since_last_update = time.time()
-    else:
-        print("using perturbation")
-        pygame.draw.rect(image, (255, 255, 255), LOADING_BG)
-        image.blit(loading, loading.get_rect(center=(50, 10)))
-        pygame.display.update()
-        pixels = mandel_highprec(populate_data(a, b, c), c, d)
-        pygame.surfarray.blit_array(data, COLORS[np.floor(pixels / d * 1530).astype(np.uint16)])
+            pygame.display.update()
+            since_last_update = time.time()
             
     print("rendering took", round(time.perf_counter() - t, 3), "seconds")
     image.blit(data)
@@ -304,17 +219,16 @@ rect_other_corner = []
 
 '''
 #update(-0.5, 0, 1, 10)
-hp_results = mandel_highprec(populate_data(-0.5, 0, 1), 1, 100)
-pygame.surfarray.blit_array(data, COLORS[np.floor(hp_results / 100 * 1530).astype(np.uint16)])
+hp_results = mandel_highprec(populate_data(-0.6900787253882812, -0.37099518724882813, 2.8848828124999998e-08), 2.8848828124999998e-08, 300)
+pygame.surfarray.blit_array(data, COLORS[np.floor(hp_results / 300 * 1530).astype(np.uint16)])
 image.blit(data)
 pygame.display.update()
-time.sleep(10)
+time.sleep(1000)
 '''
 
-#settings = (Decimal(0), Decimal(-0.5), 1)
-settings = (-0.5, 0, 1)
+settings = (gmpy2.mpfr('-0.5'), gmpy2.mpfr('0'), 1)
 glob_iter = 50
-#settings = (-0.6900787253882812, -0.37099518724882813, 2.8848828124999998e-08)
+#settings = (-0.7521430412769032, -0.0366108311920537, 4.273488720703124e-07)
 #glob_iter = 308
 update(*settings, glob_iter)
 while window_running:
@@ -323,9 +237,9 @@ while window_running:
             window_running = False
 
         if event.type == pygame.MOUSEBUTTONDOWN and not updated:
-            if event.button == 1:
+            if event.button == 1 and not (is_selecting or is_dragging):
                 is_selecting = True
-            elif event.button == 3:
+            elif event.button == 3 and not (is_selecting or is_dragging):
                 print("drag")
                 is_dragging = True
             selected_position = event.pos
