@@ -76,16 +76,17 @@ def populate_data(rcenter = -0.5, icenter = 0, scale = 1):
     np.add(data, data_mask * scale, out=data)
     return data
 
-def mandelbrot(data, iters = 50):
+def mandelbrot(data, iters = 50, offset_mask = None):
     c = data
     final_count = np.zeros(c.shape[1:])
     final_count.fill(iters)
-    z = np.zeros(c.shape)
+    z = np.zeros(c.shape)   
+    if offset_mask is None: offset_mask = np.zeros(c.shape[1:], dtype=np.bool)
 
     for i in range(iters):
         z2 = z * z
         mag2 = z2[0, :, :] + z2[1, :, :]
-        nesc = mag2 < 4
+        nesc = np.logical_or(mag2 < 4, offset_mask)
         esc = np.logical_not(nesc)
 
         np.multiply(z[0, :, :], z[1, :, :], out=z[1, :, :], where=nesc)
@@ -97,7 +98,7 @@ def mandelbrot(data, iters = 50):
 
         yield final_count
 
-def mandel_highprec(rc, ic, zoom, iters = 50):
+def mandel_highprec(rc, ic, zoom, iters = 50, offset_mask = None):
     # SLOW
     ctx = gmpy2.get_context()
     ctx.precision = max(53, math.ceil(16 - math.log2(zoom)))
@@ -107,6 +108,7 @@ def mandel_highprec(rc, ic, zoom, iters = 50):
     zr = gmpy2.mpfr('0')
     zi = gmpy2.mpfr('0')
     ref_orbit = [(gmpy2.mpfr('0'), gmpy2.mpfr('0'))]
+    if offset_mask is None: offset_mask = np.zeros(c.shape[1:], dtype=np.bool)
 
     K = 0
     for i in range(iters):
@@ -185,7 +187,7 @@ def mandel_highprec(rc, ic, zoom, iters = 50):
 
         mag = posr2 + posi2
         mag_eps = er2 + ei2
-        nescaped = mag < 4
+        nescaped = np.logical_or(mag < 4, offset_mask)
 
         np.fmin(escape_iters, i, out=escape_iters, where=np.logical_not(nescaped))
 
@@ -200,20 +202,22 @@ def mandel_highprec(rc, ic, zoom, iters = 50):
 
         yield escape_iters
 
-def update(a, b, c, d):
+def update(a, b, c, d, offset_mask = None, complement = None):
     global mandel, updated, glob_iter, data, TIME_RENDERS, RENDER_ABSOLUTE, LATEST_RENDER
     t = time.perf_counter()
     perturb = False
     if c > 1e-10:
-        mandel = mandelbrot(populate_data(float(a), float(b), float(c)), d)
+        mandel = mandelbrot(populate_data(float(a), float(b), float(c)), d, offset_mask)
     else:
         print("rendering using perturbation")
-        mandel = mandel_highprec(a, b, c, d)
+        mandel = mandel_highprec(a, b, c, d, offset_mask)
         perturb = True
     pixels = None
     since_last_update = time.time()
     for ii in range(d):
         pixels = next(mandel)
+        if offset_mask is not None: 
+            pixels = np.where(offset_mask, complement, pixels)
         if (time.time() - since_last_update > 0.05):
             if RENDER_ABSOLUTE:
                 pygame.surfarray.blit_array(data, COLORS[np.floor((np.where(pixels != d, (np.log10(10 + pixels) / 2 - 0.5) % 1, 1) * COLOR_SIZE)).astype(np.uint16)])
@@ -336,7 +340,6 @@ while window_running:
                 RENDER_ABSOLUTE = not RENDER_ABSOLUTE
                 print("now", "absolute" if RENDER_ABSOLUTE else "relative")
                 #update(*settings, glob_iter)
-                LATEST_RENDER
                 if RENDER_ABSOLUTE:
                     pygame.surfarray.blit_array(data, COLORS[np.floor((np.where(LATEST_RENDER != glob_iter, (np.log10(10 + LATEST_RENDER) / 2 - 0.5) % 1, 1) * COLOR_SIZE)).astype(np.uint16)])
                 else:
@@ -375,10 +378,10 @@ while window_running:
             top_left = (min(event.pos[0], selected_position[0]), min(event.pos[1], selected_position[1]))
             bottom_right = (max(event.pos[0], selected_position[0]), max(event.pos[1], selected_position[1]))
 
-            ctx.precision = max(53, 16 + math.ceil((-math.log10(settings[2] * (bottom_right[1] - top_left[1]) / 800)) / math.log10(2)))
             if (abs(top_left[0] - bottom_right[0]) < 5): pass
             elif (not is_selecting): pass
             else:
+                ctx.precision = max(53, 16 + math.ceil((-math.log10(settings[2] * (bottom_right[1] - top_left[1]) / 800)) / math.log10(2)))
                 center = ((top_left[0] + bottom_right[0]) / 2, (top_left[1] + bottom_right[1]) / 2)
                 center_coords = ((center[0] - 600) * settings[2] / 400, (center[1] - 400) * settings[2] / 400)
 
@@ -392,7 +395,27 @@ while window_running:
             offset = (rect_other_corner[0] - selected_position[0], rect_other_corner[1] - selected_position[1])
             settings = (settings[0] - (offset[0] / 400) * settings[2], settings[1] - (offset[1] / 400) * settings[2], settings[2])
             is_dragging = False
-            update(*settings, glob_iter)
+
+            offset_mask = np.zeros((1200, 800), dtype=np.bool)
+            complement = np.zeros((1200, 800))
+            if offset[0] > 0:
+                if offset[1] > 0:
+                    #print(offset)
+                    offset_mask[offset[0]:, offset[1]:] = 1
+                    complement[offset[0]:, offset[1]:] = LATEST_RENDER[:-offset[0], :-offset[1]]
+                else:
+                    offset_mask[offset[0]:, :offset[1]] = 1
+                    complement[offset[0]:, :offset[1]] = LATEST_RENDER[:-offset[0], -offset[1]:]
+            else:
+                if offset[1] > 0:
+                    offset_mask[:offset[0], offset[1]:] = 1
+                    complement[:offset[0], offset[1]:] = LATEST_RENDER[-offset[0]:, :-offset[1]]
+                else:
+                    offset_mask[:offset[0], :offset[1]] = 1
+                    complement[:offset[0], :offset[1]] = LATEST_RENDER[-offset[0]:, -offset[1]:]
+            #offset_mask = np.logical_not(offset_mask)
+            
+            update(*settings, glob_iter, offset_mask, complement)
             selected_position = (0, 0)
 
     if not window_running: break
