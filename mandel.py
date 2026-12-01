@@ -267,6 +267,15 @@ def load_from_image():
     settings = (gmpy2.mpfr(import_img.text['real']), gmpy2.mpfr(import_img.text['imag']), float(import_img.text['zoom']))
     glob_iter = int(import_img.text['iter'])
 
+def point_report(x, y):
+    global mousepos, posx, posy, settings, glob_iter, LATEST_RENDER
+    print("Point at", mousepos, f": ({posx} + {posy}j)")
+    print("Zoomed at", sci(1/settings[2]), "x")
+    if LATEST_RENDER[mousepos[0]][mousepos[1]] != glob_iter:
+        print("This point took", LATEST_RENDER[mousepos[0]][mousepos[1]], "iterations to escape")
+    else:
+        print("This point appears to be in the set at this iteration")
+
 print("start draw")
 # the expected things are reversed, imag moves x axis and real moves y axis
 updated = True
@@ -277,6 +286,7 @@ RENDER_ABSOLUTE = False
 LATEST_RENDER = None
 selected_position = []
 rect_other_corner = []
+mousepos = (0, 0)
 
 '''
 #update(-0.5, 0, 1, 10)
@@ -315,6 +325,7 @@ while window_running:
                 glob_iter = math.floor(glob_iter * mul)
                 print("adding iterations, now", glob_iter)
                 update(*settings, glob_iter)
+                point_report(posx, posy)
 
             if event.key == pygame.K_MINUS:
                 mul = 0.8
@@ -323,6 +334,7 @@ while window_running:
                 glob_iter = math.ceil(glob_iter * mul)
                 print("removing iterations, now", glob_iter)
                 update(*settings, glob_iter)
+                point_report(posx, posy)
 
             if event.key == pygame.K_ESCAPE:
                 is_selecting = False
@@ -351,30 +363,39 @@ while window_running:
                 print("load image")
                 load_from_image()
                 update(*settings, glob_iter)
+            
+            if event.key == pygame.K_o:
+                posx = settings[0] + (mousepos[0] - 600) * settings[2] / 400
+                posy = settings[1] + (mousepos[1] - 400) * settings[2] / 400
+                point_report(posx, posy)
 
-        if is_selecting and event.type == pygame.MOUSEMOTION:
-            LR = event.pos[0] < selected_position[0]
-            UD = event.pos[1] < selected_position[1]
-            # fancy math shit when i just brute force it:
-            if LR: # left
-                if UD: # up
-                    rect_scaling = min((selected_position[0] - event.pos[0]) / 1.5, (selected_position[1] - event.pos[1]))
-                    rect_other_corner = (selected_position[0] - 1.5 * rect_scaling, selected_position[1] - rect_scaling)
-                else: # down
-                    rect_scaling = min((selected_position[0] - event.pos[0]) / 1.5, (event.pos[1] - selected_position[1]))
-                    rect_other_corner = (selected_position[0] - 1.5 * rect_scaling, selected_position[1] + rect_scaling)
-            else: # right
-                if UD: # up
-                    rect_scaling = min((event.pos[0] - selected_position[0]) / 1.5, (selected_position[1] - event.pos[1]))
-                    rect_other_corner = (selected_position[0] + 1.5 * rect_scaling, selected_position[1] - rect_scaling)
-                else: # down
-                    rect_scaling = min((event.pos[0] - selected_position[0]) / 1.5, (event.pos[1] - selected_position[1]))
-                    rect_other_corner = (selected_position[0] + 1.5 * rect_scaling, selected_position[1] + rect_scaling)
+        if event.type == pygame.MOUSEMOTION:
+            if is_selecting:
+                LR = event.pos[0] < selected_position[0]
+                UD = event.pos[1] < selected_position[1]
+                # fancy math shit when i just brute force it:
+                if LR: # left
+                    if UD: # up
+                        rect_scaling = min((selected_position[0] - event.pos[0]) / 1.5, (selected_position[1] - event.pos[1]))
+                        rect_other_corner = (selected_position[0] - 1.5 * rect_scaling, selected_position[1] - rect_scaling)
+                    else: # down
+                        rect_scaling = min((selected_position[0] - event.pos[0]) / 1.5, (event.pos[1] - selected_position[1]))
+                        rect_other_corner = (selected_position[0] - 1.5 * rect_scaling, selected_position[1] + rect_scaling)
+                else: # right
+                    if UD: # up
+                        rect_scaling = min((event.pos[0] - selected_position[0]) / 1.5, (selected_position[1] - event.pos[1]))
+                        rect_other_corner = (selected_position[0] + 1.5 * rect_scaling, selected_position[1] - rect_scaling)
+                    else: # down
+                        rect_scaling = min((event.pos[0] - selected_position[0]) / 1.5, (event.pos[1] - selected_position[1]))
+                        rect_other_corner = (selected_position[0] + 1.5 * rect_scaling, selected_position[1] + rect_scaling)
 
-        if is_dragging and event.type == pygame.MOUSEMOTION:
-            rect_other_corner = event.pos
+            elif is_dragging:
+                rect_other_corner = event.pos
+            
+            mousepos = event.pos
 
         if is_selecting and event.type == pygame.MOUSEBUTTONUP:
+            posx, posy = (None, None)
             top_left = (min(event.pos[0], selected_position[0]), min(event.pos[1], selected_position[1]))
             bottom_right = (max(event.pos[0], selected_position[0]), max(event.pos[1], selected_position[1]))
 
@@ -392,6 +413,7 @@ while window_running:
                 selected_position = (0, 0)
 
         if is_dragging and event.type == pygame.MOUSEBUTTONUP:
+            posx, posy = (None, None)
             offset = (rect_other_corner[0] - selected_position[0], rect_other_corner[1] - selected_position[1])
             settings = (settings[0] - (offset[0] / 400) * settings[2], settings[1] - (offset[1] / 400) * settings[2], settings[2])
             is_dragging = False
