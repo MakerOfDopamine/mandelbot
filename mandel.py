@@ -47,6 +47,12 @@ loading = loading_font.render(LOADING_TEXT, True, (0, 0, 0))
 loading_pt = loading_font.render(LOADING_TEXT_PERTURBED, True, (0, 0, 0))
 LOADING_BG = pygame.Rect(0, 0, 100, 20)
 LOADING_BG_PT = pygame.Rect(0, 0, 260, 20)
+LOADING_BARS = []
+LOADING_BARS_PT = []
+for i in range(100):
+    LOADING_BARS.append(pygame.Rect(0, 20, i+1, 5))
+for i in range(260):
+    LOADING_BARS_PT.append(pygame.Rect(0, 20, i+1, 5))
 
 data_mask = np.zeros((2, 1200, 800))
 for i in range(1200):
@@ -95,15 +101,13 @@ def mandel_highprec(rc, ic, zoom, iters = 50):
     # SLOW
     ctx = gmpy2.get_context()
     ctx.precision = max(53, math.ceil(16 - math.log2(zoom)))
-    #c = np.array(data)
     ref_cr = rc
     ref_ci = ic
 
     zr = gmpy2.mpfr('0')
     zi = gmpy2.mpfr('0')
     ref_orbit = [(gmpy2.mpfr('0'), gmpy2.mpfr('0'))]
-    INFINITY = gmpy2.mpfr('179769313486231590772930519078902473361797697894230657273430081157732675805500963132708477322407536021120113879871393357658789768814416622492847430639474124377767893424865485276302219601246094119453082952085005768838150682342462881473913110540827237163350510684586298239947245938479716304835356329624224137215')
-    
+
     K = 0
     for i in range(iters):
         zr2 = zr * zr
@@ -197,7 +201,7 @@ def mandel_highprec(rc, ic, zoom, iters = 50):
         yield escape_iters
 
 def update(a, b, c, d):
-    global mandel, updated, glob_iter, TIME_RENDERS, RENDER_ABSOLUTE, data
+    global mandel, updated, glob_iter, data, TIME_RENDERS, RENDER_ABSOLUTE, LATEST_RENDER
     t = time.perf_counter()
     perturb = False
     if c > 1e-10:
@@ -208,7 +212,7 @@ def update(a, b, c, d):
         perturb = True
     pixels = None
     since_last_update = time.time()
-    for _ in range(d):
+    for ii in range(d):
         pixels = next(mandel)
         if (time.time() - since_last_update > 0.05):
             if RENDER_ABSOLUTE:
@@ -219,9 +223,11 @@ def update(a, b, c, d):
             if perturb:
                 pygame.draw.rect(image, (255, 255, 255), LOADING_BG_PT)
                 image.blit(loading_pt, loading_pt.get_rect(center=(130, 10)))
+                pygame.draw.rect(image, (96, 96, 96), LOADING_BARS_PT[math.floor(ii / d * 260)])
             else:
                 pygame.draw.rect(image, (255, 255, 255), LOADING_BG)
                 image.blit(loading, loading.get_rect(center=(50, 10)))
+                pygame.draw.rect(image, (96, 96, 96), LOADING_BARS_PT[math.floor(ii / d * 100)])
             pygame.display.update()
             since_last_update = time.time()
 
@@ -240,6 +246,22 @@ def update(a, b, c, d):
     image.blit(data)
     pygame.display.update()
     updated = True
+    LATEST_RENDER = pixels
+
+def load_from_image():
+    global settings, glob_iter, ctx
+    import tkinter as tk
+    from tkinter import filedialog as fd
+    base = tk.Tk()
+    base.withdraw()
+    f = fd.askopenfilename()
+
+    if not f: return
+
+    import_img = Image.open(f)
+    ctx.precision = max(53, 16 + math.ceil((-math.log10(float(import_img.text['zoom']))) / math.log10(2)))
+    settings = (gmpy2.mpfr(import_img.text['real']), gmpy2.mpfr(import_img.text['imag']), float(import_img.text['zoom']))
+    glob_iter = int(import_img.text['iter'])
 
 print("start draw")
 # the expected things are reversed, imag moves x axis and real moves y axis
@@ -248,6 +270,7 @@ window_running = True
 is_selecting = False
 is_dragging = False
 RENDER_ABSOLUTE = False
+LATEST_RENDER = None
 selected_position = []
 rect_other_corner = []
 
@@ -260,6 +283,7 @@ pygame.display.update()
 time.sleep(1000)
 '''
 
+ctx = gmpy2.get_context()
 settings = (gmpy2.mpfr('-0.5'), gmpy2.mpfr('0'), 1)
 glob_iter = 50
 #settings = (-0.7521430412769032, -0.0366108311920537, 4.273488720703124e-07)
@@ -311,6 +335,18 @@ while window_running:
                 print("toggle rendering mode")
                 RENDER_ABSOLUTE = not RENDER_ABSOLUTE
                 print("now", "absolute" if RENDER_ABSOLUTE else "relative")
+                #update(*settings, glob_iter)
+                LATEST_RENDER
+                if RENDER_ABSOLUTE:
+                    pygame.surfarray.blit_array(data, COLORS[np.floor((np.where(LATEST_RENDER != glob_iter, (np.log10(10 + LATEST_RENDER) / 2 - 0.5) % 1, 1) * COLOR_SIZE)).astype(np.uint16)])
+                else:
+                    pygame.surfarray.blit_array(data, COLORS[np.floor(LATEST_RENDER / glob_iter * COLOR_SIZE).astype(np.uint16)])
+                image.blit(data)
+                pygame.display.update()
+
+            if event.key == pygame.K_l:
+                print("load image")
+                load_from_image()
                 update(*settings, glob_iter)
 
         if is_selecting and event.type == pygame.MOUSEMOTION:
@@ -339,6 +375,7 @@ while window_running:
             top_left = (min(event.pos[0], selected_position[0]), min(event.pos[1], selected_position[1]))
             bottom_right = (max(event.pos[0], selected_position[0]), max(event.pos[1], selected_position[1]))
 
+            ctx.precision = max(53, 16 + math.ceil((-math.log10(settings[2] * (bottom_right[1] - top_left[1]) / 800)) / math.log10(2)))
             if (abs(top_left[0] - bottom_right[0]) < 5): pass
             elif (not is_selecting): pass
             else:
@@ -347,6 +384,7 @@ while window_running:
 
                 settings = (settings[0] + center_coords[0], settings[1] + center_coords[1], settings[2] * (bottom_right[1] - top_left[1]) / 800)
                 is_selecting = False
+                
                 update(*settings, glob_iter)
                 selected_position = (0, 0)
 
