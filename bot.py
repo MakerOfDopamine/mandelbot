@@ -2,6 +2,9 @@ import numpy as np
 import gmpy2
 import math
 from PIL import Image
+import random
+import time
+from mandel_support import mandelbrot, populate_data, COLORS, est_external_distance
 
 ctx = gmpy2.get_context()
 centerx = gmpy2.mpfr('0')
@@ -22,25 +25,151 @@ def load_image(path):
     maxit = int(import_img.text['iter'])
 
 def score_interesting_regions(pixels):
-    score = np.zeros((1198, 798))
+    score = np.zeros((pixels.shape[0] - 2, pixels.shape[1] - 2))
+    smoothed_score = np.zeros((pixels.shape[0] - 2, pixels.shape[1] - 2))
+    CRISP = 0.05
 
-    score[pixels[:-2, :-2] != pixels[1:-1, 1:-1]] += 1
-    score[pixels[1:-1, :-2] != pixels[1:-1, 1:-1]] += 1
-    score[pixels[2:, :-2] != pixels[1:-1, 1:-1]] += 1
+    score[np.abs(pixels[:-2, :-2] - pixels[1:-1, 1:-1]) / np.fmax(pixels[:-2, :-2], pixels[1:-1, 1:-1]) > CRISP] += 1
+    score[np.abs(pixels[1:-1, :-2] - pixels[1:-1, 1:-1]) / np.fmax(pixels[1:-1, :-2], pixels[1:-1, 1:-1]) > CRISP] += 1
+    score[np.abs(pixels[2:, :-2] - pixels[1:-1, 1:-1]) / np.fmax(pixels[2:, :-2], pixels[1:-1, 1:-1]) > CRISP] += 1
 
-    score[pixels[:-2, 1:-1] != pixels[1:-1, 1:-1]] += 1
-    score[pixels[2:, 1:-1] != pixels[1:-1, 1:-1]] += 1
+    score[np.abs(pixels[:-2, 1:-1] - pixels[1:-1, 1:-1]) / np.fmax(pixels[:-2, 1:-1], pixels[1:-1, 1:-1]) > CRISP] += 1
+    score[np.abs(pixels[2:, 1:-1] - pixels[1:-1, 1:-1]) / np.fmax(pixels[2:, 1:-1], pixels[1:-1, 1:-1]) > CRISP] += 1
 
-    score[pixels[:-2, 2:] != pixels[1:-1, 1:-1]] += 1
-    score[pixels[1:-1, 2:] != pixels[1:-1, 1:-1]] += 1
-    score[pixels[2:, 2:] != pixels[1:-1, 1:-1]] += 1
+    score[np.abs(pixels[:-2, 2:] - pixels[1:-1, 1:-1]) / np.fmax(pixels[:-2, 2:], pixels[1:-1, 1:-1]) > CRISP] += 1
+    score[np.abs(pixels[1:-1, 2:] - pixels[1:-1, 1:-1]) / np.fmax(pixels[1:-1, 2:], pixels[1:-1, 1:-1]) > CRISP] += 1
+    score[np.abs(pixels[2:, 2:] - pixels[1:-1, 1:-1]) / np.fmax(pixels[2:, 2:], pixels[1:-1, 1:-1]) > CRISP] += 1
 
-    score /= 8
-    return score
+    smoothed_score = np.where(
+        (score[:-2, :-2] + score[1:-1, :-2] + score[2:, :-2] + score[:-2, 1:-1] + score[2:, 1:-1] + score[:-2, 2:] + score[1:-1, 2:] + score[2:, 2:]) > 18,
+        score[1:-1, 1:-1],
+        0
+    )
+    smoothed_score /= 8
+    return smoothed_score
 
-z = (score_interesting_regions(np.load("./saves/1796134919934.npy")))
-z *= 255
+def segregate_regions(pixels):
+    # Split into 4x4 for scoring
+    assert pixels.shape[0] % 4 == 0, "bunny yourself"
+    assert pixels.shape[1] % 4 == 0, "bunny yourself"
+
+    horf = pixels.shape[0] // 4
+    verf = pixels.shape[1] // 4
+
+    mp = pixels.max()
+
+    a = [
+        pixels[:horf, :verf], pixels[horf:2*horf, :verf], pixels[2*horf:3*horf, :verf], pixels[3*horf:, :verf], 
+        pixels[:horf, verf:2*verf], pixels[horf:2*horf, verf:2*verf], pixels[2*horf:3*horf, verf:2*verf], pixels[3*horf:, verf:2*verf], 
+        pixels[:horf, 2*verf:3*verf], pixels[horf:2*horf, 2*verf:3*verf], pixels[2*horf:3*horf, 2*verf:3*verf], pixels[3*horf:, 2*verf:3*verf], 
+        pixels[:horf, 3*verf:], pixels[horf:2*horf, 3*verf:], pixels[2*horf:3*horf, 3*verf:], pixels[3*horf:, 3*verf:]
+    ]
+
+    b = map(score_interesting_regions, a)
+    '''
+    for j, i in enumerate(b):
+        data = np.zeros(i.shape + (3,))
+        data[..., 0] = i
+        img = Image.fromarray((data * 255).astype(np.uint8).swapaxes(0, 1))
+        img.save(f"sample{j}.png")
+    '''
+    '''
+    for i, j in zip(a, b):
+        col = (np.log10(10 + i) / 2 - 0.5) % 1
+        j *= (np.max(col) - np.min(col))
+    '''
+    b = map(sum, map(sum, b))
+    '''
+    b = list(map(lambda x: 1 / (np.exp(25 * (x - 0.5) ** 2)), map(lambda x: x / (398 * 298), b)))
+    for c in range(len(b)):
+        if not (mp in a[c]):
+            b[c] = 0
+    '''
+    return list(b)
+
+def image_data(pixels, its):
+    # Histogram data
+    data_histogram = np.zeros((20,))
+    for i in range(19):
+        data_histogram[i] = np.sum(np.where(pixels < round(its * 0.05 * i), 1, 0))
+    data_histogram[19] = np.sum(np.where(pixels >= round(its * 0.95), 1, 0))
+
+    return (data_histogram)
+
+'''
+z = score_interesting_regions(np.load("./saves/1796134919934.npy"))
 data = np.zeros(z.shape + (3,))
 data[..., 0] = z
-img = Image.fromarray(data.astype(np.uint8).swapaxes(0, 1))
+img = Image.fromarray((data * 255).astype(np.uint8).swapaxes(0, 1))
 img.save("sample.png")
+
+for trial_count in range(50):
+    centerx = -0.5
+    centery = 0
+    zoom = 1
+    its = 50
+    pixels = np.load("./saves/1796134919934.npy")
+    print(trial_count)
+    for zoomc in range(10): 
+        z = score_interesting_regions(pixels)
+        data = np.zeros(z.shape + (3,))
+        data[..., 0] = z
+        img = Image.fromarray((data * 255).astype(np.uint8).swapaxes(0, 1))
+        img.save(f"out{zoomc}.png")
+
+        a = segregate_regions(pixels)
+        sum_vals = sum(a)
+        #print(a)
+        picked = np.random.choice(16, p=a/sum_vals)
+        #print("Picked", picked)
+
+        px = picked % 4
+        py = picked // 4
+
+        centerx += 1.5 * (px - 1.5) / 2 * zoom
+        centery += (py - 1.5) / 2 * zoom
+        #print(centerx, centery)
+        zoom /= 4
+        its = math.ceil(its * 1.2)
+
+        mandel = mandelbrot(populate_data(centerx, centery, zoom), its)
+        for _ in range(its - 1): next(mandel)
+        pixels = next(mandel)
+        im = Image.fromarray(np.swapaxes(COLORS[np.floor((np.where(pixels != its, (np.log10(10 + pixels) / 2 - 0.5) % 1, 1) * 256)).astype(np.uint16)].astype(np.uint8), 0, 1))
+        im.save(f"orendered{zoomc}.png")
+        with open("data_list.txt", "a") as f:
+            f.write(str(list(map(int, list(image_data(pixels, its))))))
+            f.write("\n")
+
+    with open("data_list.txt", "a") as f(:
+        #f.write(str(list(map(int, list(image_data(pixels, its))))))
+        f.write("--------\n")
+'''
+rng = gmpy2.random_state(round(time.time()))
+trial_count = 0
+while trial_count < 10:
+    zr = gmpy2.mpfr_random(rng) * 2.5 - 1.5
+    zi = gmpy2.mpfr_random(rng) * 2 - 1
+
+    d = est_external_distance(zr, zi)
+    if 0 < d and d < 0.0000001:
+        print(zr, zi)
+        trial_count += 1
+        zoom = 1 / 10000000
+
+        total_iters = 1000
+        
+        mandel = mandelbrot(populate_data(zr, zi, zoom), total_iters)
+        pprev = np.zeros((1200, 800))
+        p = next(mandel)
+        nochange = -total_iters
+        for itc in range(total_iters - 1): 
+            pprev, p = p.copy(), next(mandel)
+            if np.logical_not(np.any(pprev != p)):
+                nochange += 1
+                if nochange > (itc * 0.33):
+                    break
+            else:
+                nochange = 0
+        im = Image.fromarray(np.swapaxes(COLORS[np.floor((np.where(p != total_iters, (np.log10(10 + p) / 2 - 0.5) % 1, 1) * 256)).astype(np.uint16)].astype(np.uint8), 0, 1))
+        im.save(f"random{trial_count}.png")
