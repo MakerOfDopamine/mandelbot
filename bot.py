@@ -145,31 +145,74 @@ for trial_count in range(50):
         #f.write(str(list(map(int, list(image_data(pixels, its))))))
         f.write("--------\n")
 '''
-rng = gmpy2.random_state(round(time.time()))
-trial_count = 0
-while trial_count < 10:
+
+# Plan:
+# Generate a bunch of images with their data
+# Score these images
+# Train network on scores
+def generate_image():
+    rng = gmpy2.random_state(round(time.time()))
     zr = gmpy2.mpfr_random(rng) * 2.5 - 1.5
     zi = gmpy2.mpfr_random(rng) * 2 - 1
-
     d = est_external_distance(zr, zi)
-    if 0 < d and d < 0.0000001:
-        print(zr, zi)
-        trial_count += 1
-        zoom = 1 / 10000000
+    while d == 0 or d > 0.01:
+        zr = gmpy2.mpfr_random(rng) * 2.5 - 1.5
+        zi = gmpy2.mpfr_random(rng) * 2 - 1
+        d = est_external_distance(zr, zi)
+    images = []
+    for zoom in list(map(lambda x: 1 / (4 ** x), range(10))):
+        print("Computing zoom", zoom)
+        proc = mandelbrot(populate_data(zr, zi, zoom), 12800)
+        its = 0
+        max_its = 100 # 100 iterations as a baseline (?)
+        ppx = np.zeros((1200, 800))
+        while max_its < 12801:
+            for _ in range(its, max_its):
+                pixels = next(proc)
+                its += 1
+            if (np.mean((ppx != pixels).astype(np.float32)) < 0.02):
+                break
+            ppx = pixels.copy()
+            max_its *= 2
 
-        total_iters = 1000
-        
-        mandel = mandelbrot(populate_data(zr, zi, zoom), total_iters)
-        pprev = np.zeros((1200, 800))
-        p = next(mandel)
-        nochange = -total_iters
-        for itc in range(total_iters - 1): 
-            pprev, p = p.copy(), next(mandel)
-            if np.logical_not(np.any(pprev != p)):
-                nochange += 1
-                if nochange > (itc * 0.33):
-                    break
-            else:
-                nochange = 0
-        im = Image.fromarray(np.swapaxes(COLORS[np.floor((np.where(p != total_iters, (np.log10(10 + p) / 2 - 0.5) % 1, 1) * 256)).astype(np.uint16)].astype(np.uint8), 0, 1))
-        im.save(f"random{trial_count}.png")
+        images.append(
+            Image.fromarray(np.swapaxes(COLORS[np.floor((np.where(pixels != 12800, (np.log10(10 + pixels) / 2 - 0.5) % 1, 1) * 256)).astype(np.uint16)].astype(np.uint8), 0, 1))
+        )  
+    return images
+
+def main():
+    rng = gmpy2.random_state(round(time.time()))
+    trial_count = 0
+    while trial_count < 10:
+        zr = gmpy2.mpfr_random(rng) * 2.5 - 1.5
+        zi = gmpy2.mpfr_random(rng) * 2 - 1
+
+        d = est_external_distance(zr, zi)
+        if 0 < d and d < 0.0000001:
+            print(zr, zi)
+            trial_count += 1
+            zoom = 1 / 10000000
+
+            total_iters = 1000
+            
+            mandel = mandelbrot(populate_data(zr, zi, zoom), total_iters)
+            pprev = np.zeros((1200, 800))
+            p = next(mandel)
+            nochange = -total_iters
+            for itc in range(total_iters - 1): 
+                pprev, p = p.copy(), next(mandel)
+                if np.logical_not(np.any(pprev != p)):
+                    nochange += 1
+                    if nochange > (itc * 0.33):
+                        break
+                else:
+                    nochange = 0
+            im = Image.fromarray(np.swapaxes(COLORS[np.floor((np.where(p != total_iters, (np.log10(10 + p) / 2 - 0.5) % 1, 1) * 256)).astype(np.uint16)].astype(np.uint8), 0, 1))
+            im.save(f"random{trial_count}.png")
+
+c = 0
+for i in generate_image():
+    i.save(f"test{c}.png")
+    c += 1
+if __name__ == "__main__":
+    1#main()
