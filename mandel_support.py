@@ -28,6 +28,20 @@ def populate_data(rcenter = -0.5, icenter = 0, scale = 1):
     np.add(data, data_mask * scale, out=data)
     return data
 
+def populate_data_sized(rcenter = -0.5, icenter = 0, scale = 1, hor = 1200, ver = 800):
+    if hor == 1200 and ver == 800: return populate_data(rcenter, icenter, scale)
+    data_mask = np.zeros((2, hor, ver))
+    for i in range(hor):
+        data_mask[0, i, :] = (i - (hor / 2)) / (ver / 2)
+    for i in range(ver):
+        data_mask[1, :, i] = (i - (ver / 2)) / (ver / 2)
+
+    data = np.zeros((2, hor, ver))
+    data[0].fill(rcenter)
+    data[1].fill(icenter)
+    np.add(data, data_mask * scale, out=data)
+    return data
+
 def mandelbrot(data, iters = 50, offset_mask = None):
     c = data
     final_count = np.zeros(c.shape[1:])
@@ -154,7 +168,7 @@ def mandel_highprec(rc, ic, zoom, iters = 50, offset_mask = None):
 
         yield escape_iters
 
-def est_external_distance(rc, ic):
+def est_external_distance(rc, ic, itl = 50000):
     # Check for cardioid
     p = gmpy2.sqrt((rc - 0.25) * (rc - 0.25) + ic * ic)
 
@@ -166,13 +180,12 @@ def est_external_distance(rc, ic):
         return 0
 
     # Iterate it!
-    ITER_LIMIT = 50000
     rz = 0
     iz = 0
     dr = 1
     di = 0
     escaped = False
-    for i in range(ITER_LIMIT):
+    for i in range(itl):
         rz2, iz2 = rz * rz, iz * iz
 
         if (rz2 + iz2) > 1e10:

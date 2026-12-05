@@ -2,9 +2,10 @@ import numpy as np
 import gmpy2
 import math
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 import random
 import time
-from mandel_support import mandelbrot, populate_data, COLORS, est_external_distance
+from mandel_support import mandelbrot, populate_data, populate_data_sized, COLORS, est_external_distance
 
 ctx = gmpy2.get_context()
 centerx = gmpy2.mpfr('0')
@@ -180,6 +181,142 @@ def generate_image():
         )  
     return images
 
+def generate_images_2(cap):
+    zr = gmpy2.mpfr(-0.5)
+    zi = gmpy2.mpfr(0)
+    zoom = 2
+    max_its = 100 # 100 iterations as a baseline (?)
+    images = []
+    tower = [(zr, zi, 1)]
+    chances = [999999999]
+    pp = []
+    itc = []
+
+    SIZE_HORIZONTAL = 300
+    SIZE_VERTICAL = 200
+
+    #try:
+    while zoom > cap:
+        if pp:
+            a = 0
+            probs = pp[-1]
+            next_point = np.random.choice(SIZE_HORIZONTAL * SIZE_VERTICAL, p=(probs / sum(probs)))
+            next_r = next_point // SIZE_VERTICAL
+            next_i = next_point % SIZE_VERTICAL
+
+            zoom = tower[-1][2]
+            zr = tower[-1][0] + (next_r - (SIZE_HORIZONTAL / 2)) / (SIZE_VERTICAL / 2) * zoom
+            zi = tower[-1][1] + (next_i - (SIZE_VERTICAL / 2)) / (SIZE_VERTICAL / 2) * zoom
+            zoom /= 2
+            dist = est_external_distance(zr, zi)
+            #distor = est_external_distance(tower[-1][0], tower[-1][1])
+            too_long = False
+            while dist == 0:# or (distor > 0 and dist > distor * 8):
+                a += 1
+                next_point = np.random.choice(SIZE_HORIZONTAL * SIZE_VERTICAL, p=(probs / sum(probs)))
+                next_r = next_point // SIZE_VERTICAL
+                next_i = next_point % SIZE_VERTICAL
+
+                zoom = tower[-1][2]
+                zr = tower[-1][0] + (next_r - (SIZE_HORIZONTAL / 2)) / (SIZE_VERTICAL / 2) * zoom
+                zi = tower[-1][1] + (next_i - (SIZE_VERTICAL / 2)) / (SIZE_VERTICAL / 2) * zoom
+                zoom /= 2
+                dist = est_external_distance(zr, zi)
+                if a > round(SIZE_HORIZONTAL * SIZE_VERTICAL * 0.1):
+                    too_long = True
+                    break
+
+            if too_long:
+                print("could not find point close enough")
+                chances[-1] -= 1
+                while chances[-1] == 0:
+                    tower.pop()
+                    pp.pop()
+                    chances.pop()
+                    images.pop()
+                    itc.pop()
+                    chances[-1] -= 1
+                print(chances)
+                continue
+        else:
+            zr = gmpy2.mpfr(-0.5)
+            zi = gmpy2.mpfr(0)
+            zoom = 2
+
+        proc = mandelbrot(populate_data_sized(zr, zi, zoom, SIZE_HORIZONTAL, SIZE_VERTICAL), 99999999)
+        its = 0
+        max_its = 100 if not itc else itc[-1]
+        ppx = np.zeros((SIZE_HORIZONTAL, SIZE_VERTICAL))
+
+        print(zr, zi, zoom, max_its)
+        while max_its < 25601:
+            for _ in range(its, max_its):
+                pixels = next(proc)
+                its += 1
+            if (np.mean((ppx != pixels).astype(np.float32)) < 0.0005):
+                max_its -= 50
+                break
+            ppx = pixels.copy()
+            max_its += 50
+
+        if max_its > 25600:
+            print("Reached iteration count! exiting")
+
+        # replace placeholder with weighted values
+        img_info = PngInfo()
+        img_info.add_text("real", str(zr))
+        img_info.add_text("imag", str(zi))
+        img_info.add_text("zoom", str(zoom))
+        img_info.add_text("iter", str(its))
+        im = Image.fromarray(np.swapaxes(COLORS[np.floor((np.where(pixels != 99999999, (np.log10(10 + pixels) / 2 - 0.5) % 1, 1) * 256)).astype(np.uint16)].astype(np.uint8), 0, 1))
+        
+        black_areas = (pixels == 99999999).astype(np.float64).mean()
+        pixels = np.where(pixels == 99999999, its * 2, pixels)
+        probs = np.where((pixels == its * 2).reshape(-1), 1, pixels.reshape(-1) ** 4)
+        pixels = np.log(pixels)
+
+        # compute image homogeneity (if the image has basically no detail we zoom out and try again)
+        boxed_mean = (pixels[:-2, :] + pixels[1:-1, :] + pixels[2:, :]) / 3
+        boxed_mean = (boxed_mean[:, :-2] + boxed_mean[:, 1:-1] + boxed_mean[:, 2:]) / 3
+
+        pixels_sq = pixels ** 2
+        boxed_mean_sq = (pixels_sq[:-2, :] + pixels_sq[1:-1, :] + pixels_sq[2:, :]) / 3
+        boxed_mean_sq = (boxed_mean_sq[:, :-2] + boxed_mean_sq[:, 1:-1] + boxed_mean_sq[:, 2:]) / 3
+
+        var = (boxed_mean_sq - boxed_mean ** 2).mean()
+
+        # choose next point
+
+        print(var)
+        VAR_TOO_SMALL = var < 0.01
+        VAR_TOO_BIG = False#var > 0.03
+        NOT_ENOUGH_BLACK = False#black_areas < 0.05
+        TOO_MUCH_BLACK = black_areas > 0.75
+        if VAR_TOO_SMALL or VAR_TOO_BIG or NOT_ENOUGH_BLACK or TOO_MUCH_BLACK:
+            if VAR_TOO_SMALL: print("var too small ", end="")
+            if VAR_TOO_BIG: print("var too big ", end="")
+            if NOT_ENOUGH_BLACK: print("not enough black ", end="")
+            if TOO_MUCH_BLACK: print("too much black ", end="")
+            # Not a good view; reject
+            chances[-1] -= 1
+            while chances[-1] == 0:
+                tower.pop()
+                pp.pop()
+                chances.pop()
+                images.pop()
+                itc.pop()
+                chances[-1] -= 1
+            print(chances)
+        else:
+            tower.append((zr, zi, zoom))
+            pp.append(probs)
+            chances.append(3)
+            itc.append(max_its)
+
+            images.append((im, img_info))
+    #except KeyboardInterrupt: return images
+    return images
+
 def main():
     rng = gmpy2.random_state(round(time.time()))
     trial_count = 0
@@ -211,8 +348,9 @@ def main():
             im.save(f"random{trial_count}.png")
 
 c = 0
-for i in generate_image():
-    i.save(f"test{c}.png")
-    c += 1
+while c < 200:
+    for i, j in generate_images_2(1e-5)[4:]:
+        i.save(f"test{c}.png", pnginfo=j)
+        c += 1
 if __name__ == "__main__":
     1#main()

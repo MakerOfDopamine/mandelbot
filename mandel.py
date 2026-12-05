@@ -146,10 +146,10 @@ time.sleep(1000)
 '''
 
 ctx = gmpy2.get_context()
-#settings = (gmpy2.mpfr('-0.5'), gmpy2.mpfr('0'), 1)
-#glob_iter = 50
-settings = (-0.49929687500000003, -0.000546875, 1/16)
-glob_iter = 308
+settings = (gmpy2.mpfr('-0.5'), gmpy2.mpfr('0'), 1)
+glob_iter = 50
+#settings = (-0.49929687500000003, -0.000546875, 1/16)
+#glob_iter = 308
 def main():
     global updated, window_running, is_selecting, is_dragging, RENDER_ABSOLUTE, LATEST_RENDER, selected_position, rect_other_corner, mousepos, posx, posy, ctx, settings, glob_iter
     update(*settings, glob_iter)
