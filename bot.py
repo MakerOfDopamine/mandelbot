@@ -5,6 +5,7 @@ from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 import random
 import time
+from scipy import ndimage
 from mandel_support import mandelbrot, populate_data, populate_data_sized, COLORS, est_external_distance
 
 ctx = gmpy2.get_context()
@@ -268,11 +269,13 @@ def generate_images_2(cap):
         img_info.add_text("imag", str(zi))
         img_info.add_text("zoom", str(zoom))
         img_info.add_text("iter", str(its))
+        
         im = Image.fromarray(np.swapaxes(COLORS[np.floor((np.where(pixels != 99999999, (np.log10(10 + pixels) / 2 - 0.5) % 1, 1) * 256)).astype(np.uint16)].astype(np.uint8), 0, 1))
         
         black_areas = (pixels == 99999999).astype(np.float64).mean()
+        pixels_raw = pixels.copy()
         pixels = np.where(pixels == 99999999, its * 2, pixels)
-        probs = np.where((pixels == its * 2).reshape(-1), 1, pixels.reshape(-1) ** 4)
+        probs = np.where((pixels == its * 2).reshape(-1), 1, pixels.reshape(-1) ** 2)
         pixels = np.log(pixels)
 
         # compute image homogeneity (if the image has basically no detail we zoom out and try again)
@@ -284,13 +287,48 @@ def generate_images_2(cap):
         boxed_mean_sq = (boxed_mean_sq[:, :-2] + boxed_mean_sq[:, 1:-1] + boxed_mean_sq[:, 2:]) / 3
 
         var = (boxed_mean_sq - boxed_mean ** 2).mean()
+        varsd = (boxed_mean_sq - boxed_mean ** 2).std()
 
+        img_info.add_text("_stats_interior", str(black_areas))
+        regions_mask = pixels_raw == 99999999
+        regions = ndimage.label(regions_mask)
+        region_counts = np.bincount(regions[0].flatten())[1:]
+        region_counts.sort()
+        region_totals = 0 if len(region_counts == 0) else region_counts.sum()
+        
+        run_total = 0
+        for p90 in range(len(region_counts)):
+            run_total += region_counts[p90]
+            if run_total >= region_totals * 0.9:
+                break
+        
+        # my fucking head hurts
+        img_info.add_text("_stats_amt_regions", str(len(region_counts)))
+        img_info.add_text("_stats_largest_region_size", str(0 if len(region_counts == 0) else region_counts.max()))
+        img_info.add_text("_stats_amt_90p", str(p90 + 1))
+        img_info.add_text("_stats_edges", str(score_interesting_regions(pixels_raw).mean()))
+        
+        img_info.add_text("_stats_var", str(var))
+        img_info.add_text("_stats_conc_var", str(varsd / var))
+        
+        _stats_org = np.where(pixels == its * 2, its, pixels)
+        img_info.add_text("_stats_palette_range", str(_stats_org.max() - _stats_org.min()))
+        
+        # compute image entropy
+        hist = np.histogram(_stats_org[np.logical_not(regions_mask)].flatten(), 20)[0]
+        hist2 = hist / hist.sum()
+        ent = 0
+        for i in hist2:
+            if i > 0:
+                ent -= i * np.log(i)
+        ent = ent / np.log(20)
+        
+        img_info.add_text("_stats_entropy", str(ent))
+        
         # choose next point
-
-        print(var)
-        VAR_TOO_SMALL = var < 0.01
-        VAR_TOO_BIG = False#var > 0.03
-        NOT_ENOUGH_BLACK = False#black_areas < 0.05
+        VAR_TOO_SMALL = var < 0.02
+        VAR_TOO_BIG = var > 0.15
+        NOT_ENOUGH_BLACK = black_areas < 0.005
         TOO_MUCH_BLACK = black_areas > 0.75
         if VAR_TOO_SMALL or VAR_TOO_BIG or NOT_ENOUGH_BLACK or TOO_MUCH_BLACK:
             if VAR_TOO_SMALL: print("var too small ", end="")

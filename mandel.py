@@ -45,7 +45,7 @@ image_outputs.mkdir(exist_ok=True)
 savef_outputs.mkdir(exist_ok=True)
 
 def update(a, b, c, d, offset_mask = None, complement = None):
-    global mandel, updated, glob_iter, data, TIME_RENDERS, RENDER_ABSOLUTE, LATEST_RENDER
+    global mandel, updated, glob_iter, data, TIME_RENDERS, RENDER_ABSOLUTE, LATEST_RENDER, image
     t = time.perf_counter()
     perturb = False
     if c > 1e-10:

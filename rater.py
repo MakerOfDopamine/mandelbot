@@ -57,28 +57,6 @@ while window_running:
                     clicked_image = True
                     with open(target_dir/"data.txt", "a") as f:
                         f.write(f"{chosen},{chosen2},1\n")
-                '''
-                if (245 < clickx < 335):
-                    clicked_image = True
-                    with open(target_dir/"data.txt", "a") as f:
-                        f.write(f"{chosen},0\n")
-                elif (580 < clickx < 670):
-                    clicked_image = True
-                    with open(target_dir/"data.txt", "a") as f:
-                        f.write(f"{chosen},1\n")
-                elif (915 < clickx < 1005):
-                    clicked_image = True
-                    with open(target_dir/"data.txt", "a") as f:
-                        f.write(f"{chosen},2\n")
-                elif (1250 < clickx < 1340):
-                    clicked_image = True
-                    with open(target_dir/"data.txt", "a") as f:
-                        f.write(f"{chosen},3\n")
-                elif (1585 < clickx < 1675):
-                    clicked_image = True
-                    with open(target_dir/"data.txt", "a") as f:
-                        f.write(f"{chosen},4\n")
-                '''
 
             if clicked_image:
                 rated += 1
