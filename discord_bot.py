@@ -57,8 +57,9 @@ def get_big_image(image):
 async def test_function(interaction: discord.Interaction):
     global is_interacting
     if interaction.user.id in is_interacting:
-        await interaction.response.send_message("You are already sending a command!")
-        return
+        if is_interacting[interaction.user.id]:
+            await interaction.response.send_message("You are already sending a command!")
+            return
     is_interacting[interaction.user.id] = True
     image_path = target_dir/random.choice(available_files)
     try:
@@ -79,8 +80,9 @@ async def test_function(interaction: discord.Interaction):
 async def test_function_2(interaction: discord.Interaction):
     global is_interacting
     if interaction.user.id in is_interacting:
-        await interaction.response.send_message("You are already sending a command!")
-        return
+        if is_interacting[interaction.user.id]:
+            await interaction.response.send_message("You are already sending a command!")
+            return
     is_interacting[interaction.user.id] = True
     await interaction.response.defer()
     new_images = await asyncio.to_thread(generate_images_2, 1e-7, 1e-3)
