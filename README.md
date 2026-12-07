@@ -38,3 +38,10 @@ AI was used to explain concepts, as always, usually when I've bashed my head int
 - Press ALT+above to decrease/increase iterations by 0.5x/2x.
 - Press SHIFT+R to reset to origin.
 - Press P to switch between log-periodic ABSOLUTE coloring (colors do not shift between iteration changes, and cycle back to the start when exhausted) and RELATIVE coloring (the default; colors by (iterations) / (iteration cap) so that the furthest areas that escaped are always pink)
+
+# Using the bot
+- /add_random instructs the server to GENERATE new random images by zooming in at a random point.
+- /get_image instructs the server to ENHANCE an already generated "seed image" to produce a high quality render.
+
+# The bot in action
+![The bot in action!](image.png)
