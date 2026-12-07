@@ -440,11 +440,3 @@ def main():
                     nochange = 0
             im = Image.fromarray(prep_for_image(p, total_iters))
             im.save(f"random{trial_count}.png")
-
-c = 0
-while c < 200:
-    for i, j in generate_images_2(1e-6, 1e-4):
-        i.save(f"test{c}.png", pnginfo=j)
-        c += 1
-if __name__ == "__main__":
-    1#main()
