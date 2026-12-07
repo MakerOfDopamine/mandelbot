@@ -17,8 +17,8 @@ cmd_tree = discord.app_commands.CommandTree(client)
 
 @client.event
 async def on_ready():
-    await cmd_tree.sync()
     print(f'We have logged in as {client.user}')
+    await cmd_tree.sync()
 
 @client.event
 async def on_message(message):
@@ -64,9 +64,9 @@ async def test_function(interaction: discord.Interaction):
 @cmd_tree.command(name="new_random", description="generate a new random series of images and save them to my hard drive (don't abuse this please)")
 async def test_function_2(interaction: discord.Interaction):
     await interaction.response.defer()
-    new_images = await asyncio.to_thread(generate_images_2, 1e-8, 1e-4)
+    new_images = await asyncio.to_thread(generate_images_2, 1e-7, 1e-3)
     for i, j in new_images:
-        i.save(f"{abs(hash(j))}.png", pnginfo=j)
+        i.save(target_dir/f"{abs(hash(j))}.png", pnginfo=j)
     await interaction.followup.send(f"Added {len(new_images)} new images")
 
 # catalogue available images

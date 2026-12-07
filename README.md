@@ -8,10 +8,22 @@ EDIT: okay well I forgot that I was supposed to write this gradually. So here I 
 - The renderer works. It uses the regular z <- z^2 + c iteration up to a zoom about 10 billion times, then uses perturbation methods plus Zhuoran's rebasing method to restrict epsilons to within the floating point limit.
 - The program will create a `renders/` folder within wherever it is, in which it will put all its saved photos from your renders.
 - You can now LOAD from photos taken by this program to rewind to wherever it was when it took the photo! (Note that this relies on image metadata and thus does not work for arbitrary photos on the internet.)
-- There is currently NOT A BOT! The bot will be built next week. This week was spent building the framework and presenting it in the editor.
+- There is a bot! The test server is available at https COLON SLASH SLASH discord DOT gg / h BE a M 3569 m (Remove all spaces and replace COLON with : and SLASH with /)
+- You can optionally host your own version of it, at `discord_bot.py`. To host it, you need to download the repo, install all the dependencies, then create: 
+- There was a brief attempt at quantifying the quality of an image so that it could , but it was abandoned.
 
 # AI use
 AI was used to explain concepts, as always, usually when I've bashed my head into my code enough to make any further non-progress feel like Not Growth.
+
+# Dependencies
+- numpy
+- pygame-ce (NOTE THAT THIS BOT WILL NOT WORK WITH STANDARD PYGAME!)
+- gmpy2
+- pillow
+- scipy
+- scikit-learn (If you want to train the bot on your data; Highly incomplete)
+- discord.py (If you want to host the bot)
+- dotenv (If you want to host the bot)
 
 # How to run
 - Download `./mandelbot` from Releases.

@@ -316,6 +316,7 @@ def generate_images_2(cap, start = None):
 
         if max_its > 25600:
             print("Reached iteration count! exiting")
+            return images
 
         # replace placeholder with weighted values
         img_info = PngInfo()
