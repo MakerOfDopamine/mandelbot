@@ -201,3 +201,6 @@ def est_external_distance(rc, ic, itl = 50000):
 
     mag = gmpy2.sqrt(rz * rz + iz * iz)
     return 2 * mag * gmpy2.log(mag) / gmpy2.sqrt(dr * dr + di * di)
+
+def prep_for_image(pixels, max_iter):
+    return np.swapaxes(COLORS[np.floor((np.where(pixels != max_iter, (np.log10(10 + pixels) / 2 - 0.5) % 1, 1) * 256)).astype(np.uint16)].astype(np.uint8), 0, 1)

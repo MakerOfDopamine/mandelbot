@@ -6,7 +6,7 @@ from PIL.PngImagePlugin import PngInfo
 import random
 import time
 from scipy import ndimage
-from mandel_support import mandelbrot, populate_data, populate_data_sized, COLORS, est_external_distance
+from mandel_support import mandelbrot, populate_data, populate_data_sized, COLORS, est_external_distance, prep_for_image
 
 ctx = gmpy2.get_context()
 centerx = gmpy2.mpfr('0')
@@ -178,23 +178,77 @@ def generate_image():
             max_its *= 2
 
         images.append(
-            Image.fromarray(np.swapaxes(COLORS[np.floor((np.where(pixels != 12800, (np.log10(10 + pixels) / 2 - 0.5) % 1, 1) * 256)).astype(np.uint16)].astype(np.uint8), 0, 1))
+            Image.fromarray(prep_for_image(pixels, 12800))
         )  
     return images
 
-def generate_images_2(cap):
-    zr = gmpy2.mpfr(-0.5)
-    zi = gmpy2.mpfr(0)
-    zoom = 2
+def _generate_valid_sp(st):
+    zr = random.random() * 2.5 - 1.5
+    zi = random.random() * 2 - 1
+    zoom = st
+    dist = est_external_distance(zr, zi)
+    while dist > zoom or dist == 0:
+        zr = random.random() * 2.5 - 1.5
+        zi = random.random() * 2 - 1
+        zoom = st
+        dist = est_external_distance(zr, zi)
+        
+    proc = mandelbrot(populate_data_sized(zr, zi, zoom, 300, 200), 99999999)
+    its = 0
+    max_its = 100
+    ppx = np.zeros((300, 200))
+
+    #print(zr, zi, zoom, max_its)
+    while max_its < 5001:
+        for _ in range(its, max_its):
+            pixels = next(proc)
+            its += 1
+        if (np.mean((ppx != pixels).astype(np.float32)) < 0.0005) and np.mean(pixels) != 99999999:
+            max_its -= 50
+            break
+        ppx = pixels.copy()
+        max_its += 50
+    
+    black_areas = (pixels == 99999999).astype(np.float64).mean()
+    pixels = np.where(pixels == 99999999, its * 2, pixels)
+    pixels = np.log(pixels)
+
+    boxed_mean = (pixels[:-2, :] + pixels[1:-1, :] + pixels[2:, :]) / 3
+    boxed_mean = (boxed_mean[:, :-2] + boxed_mean[:, 1:-1] + boxed_mean[:, 2:]) / 3
+
+    pixels_sq = pixels ** 2
+    boxed_mean_sq = (pixels_sq[:-2, :] + pixels_sq[1:-1, :] + pixels_sq[2:, :]) / 3
+    boxed_mean_sq = (boxed_mean_sq[:, :-2] + boxed_mean_sq[:, 1:-1] + boxed_mean_sq[:, 2:]) / 3
+
+    var = (boxed_mean_sq - boxed_mean ** 2).mean()
+    VAR_TOO_SMALL = var < 0.02
+    VAR_TOO_BIG = var > 0.25
+    NOT_ENOUGH_BLACK = black_areas < 0.005
+    TOO_MUCH_BLACK = black_areas > 0.65
+    if VAR_TOO_SMALL or VAR_TOO_BIG or NOT_ENOUGH_BLACK or TOO_MUCH_BLACK:
+        return _generate_valid_sp(st)
+    
+    return zr, zi, zoom
+
+def generate_images_2(cap, start = None):
+    zr_default = gmpy2.mpfr(-0.5)
+    zi_default = gmpy2.mpfr(0)
+    zoom_default = 2
+    zr = zr_default
+    zi = zi_default
+    zoom = zoom_default
     max_its = 100 # 100 iterations as a baseline (?)
     images = []
     tower = [(zr, zi, 1)]
-    chances = [999999999]
+    chances = [30]
     pp = []
     itc = []
 
     SIZE_HORIZONTAL = 300
     SIZE_VERTICAL = 200
+    
+    if start is not None:
+        zr_default, zi_default, zoom_default = _generate_valid_sp(start)
 
     #try:
     while zoom > cap:
@@ -240,9 +294,9 @@ def generate_images_2(cap):
                 print(chances)
                 continue
         else:
-            zr = gmpy2.mpfr(-0.5)
-            zi = gmpy2.mpfr(0)
-            zoom = 2
+            zr = zr_default
+            zi = zi_default
+            zoom = zoom_default
 
         proc = mandelbrot(populate_data_sized(zr, zi, zoom, SIZE_HORIZONTAL, SIZE_VERTICAL), 99999999)
         its = 0
@@ -270,7 +324,7 @@ def generate_images_2(cap):
         img_info.add_text("zoom", str(zoom))
         img_info.add_text("iter", str(its))
         
-        im = Image.fromarray(np.swapaxes(COLORS[np.floor((np.where(pixels != 99999999, (np.log10(10 + pixels) / 2 - 0.5) % 1, 1) * 256)).astype(np.uint16)].astype(np.uint8), 0, 1))
+        im = Image.fromarray(prep_for_image(pixels, 99999999))
         
         black_areas = (pixels == 99999999).astype(np.float64).mean()
         pixels_raw = pixels.copy()
@@ -304,7 +358,7 @@ def generate_images_2(cap):
         
         # my fucking head hurts
         img_info.add_text("_stats_amt_regions", str(len(region_counts)))
-        img_info.add_text("_stats_largest_region_size", str(0 if len(region_counts == 0) else region_counts.max()))
+        img_info.add_text("_stats_largest_region_size", str(0 if len(region_counts) == 0 else region_counts.max()))
         img_info.add_text("_stats_amt_90p", str(p90 + 1))
         img_info.add_text("_stats_edges", str(score_interesting_regions(pixels_raw).mean()))
         
@@ -327,12 +381,12 @@ def generate_images_2(cap):
         
         # choose next point
         VAR_TOO_SMALL = var < 0.02
-        VAR_TOO_BIG = var > 0.15
+        #VAR_TOO_BIG = var > 0.25
         NOT_ENOUGH_BLACK = black_areas < 0.005
         TOO_MUCH_BLACK = black_areas > 0.75
-        if VAR_TOO_SMALL or VAR_TOO_BIG or NOT_ENOUGH_BLACK or TOO_MUCH_BLACK:
+        if VAR_TOO_SMALL or NOT_ENOUGH_BLACK or TOO_MUCH_BLACK:# VAR_TOO_SMALL or VAR_TOO_BIG or NOT_ENOUGH_BLACK or TOO_MUCH_BLACK:
             if VAR_TOO_SMALL: print("var too small ", end="")
-            if VAR_TOO_BIG: print("var too big ", end="")
+            #if VAR_TOO_BIG: print("var too big ", end="")
             if NOT_ENOUGH_BLACK: print("not enough black ", end="")
             if TOO_MUCH_BLACK: print("too much black ", end="")
             # Not a good view; reject
@@ -343,6 +397,8 @@ def generate_images_2(cap):
                 chances.pop()
                 images.pop()
                 itc.pop()
+                if len(chances) == 0:
+                    return []
                 chances[-1] -= 1
             print(chances)
         else:
@@ -382,12 +438,12 @@ def main():
                         break
                 else:
                     nochange = 0
-            im = Image.fromarray(np.swapaxes(COLORS[np.floor((np.where(p != total_iters, (np.log10(10 + p) / 2 - 0.5) % 1, 1) * 256)).astype(np.uint16)].astype(np.uint8), 0, 1))
+            im = Image.fromarray(prep_for_image(p, total_iters))
             im.save(f"random{trial_count}.png")
 
 c = 0
 while c < 200:
-    for i, j in generate_images_2(1e-5)[4:]:
+    for i, j in generate_images_2(1e-6, 1e-4):
         i.save(f"test{c}.png", pnginfo=j)
         c += 1
 if __name__ == "__main__":

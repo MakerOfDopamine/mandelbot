@@ -78,7 +78,7 @@ def update(a, b, c, d, offset_mask = None, complement = None):
             since_last_update = time.time()
 
     if RENDER_ABSOLUTE:
-        img = Image.fromarray(np.swapaxes(COLORS[np.floor((np.where(pixels != d, (np.log10(10 + pixels) / 2 - 0.5) % 1, 1) * COLOR_SIZE)).astype(np.uint16)].astype(np.uint8), 0, 1))
+        img = Image.fromarray(prep_for_image(pixels, d))
     else:
         img = Image.fromarray(np.swapaxes(COLORS[np.floor(pixels / d * COLOR_SIZE).astype(np.uint16)].astype(np.uint8), 0, 1))
     img_info = PngInfo()
