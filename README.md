@@ -8,7 +8,7 @@ EDIT: okay well I forgot that I was supposed to write this gradually. So here I 
 - The renderer works. It uses the regular z <- z^2 + c iteration up to a zoom about 10 billion times, then uses perturbation methods plus Zhuoran's rebasing method to restrict epsilons to within the floating point limit.
 - The program will create a `renders/` folder within wherever it is, in which it will put all its saved photos from your renders.
 - You can now LOAD from photos taken by this program to rewind to wherever it was when it took the photo! (Note that this relies on image metadata and thus does not work for arbitrary photos on the internet.)
-- There is a bot! The test server is available at https COLON SLASH SLASH discord DOT gg / h BE a M 3569 m (Remove all spaces and replace COLON with : and SLASH with /)
+- There is a bot! The test server is available at `https COLON SLASH SLASH discord DOT gg / h BE a M 3569 m` (Remove all spaces and replace COLON with : and SLASH with /)
 - You can optionally host your own version of it, at `discord_bot.py`. To host it, you need to download the repo, install all the dependencies, then create an empty directory called `ratings/`. Then, add your discord token in the top level file `.env` in the form `DISCORD_TOKEN=your_token_here`. 
 - There was a brief attempt at quantifying the quality of an image so that it could , but it was abandoned.
 

@@ -55,7 +55,11 @@ def get_big_image(image):
 
 @cmd_tree.command(name="get_image", description="get a random image")
 async def test_function(interaction: discord.Interaction):
-    #await interaction.response.defer()
+    global is_interacting
+    if interaction.user.id in is_interacting:
+        await interaction.response.send_message("You are already sending a command!")
+        return
+    is_interacting[interaction.user.id] = True
     image_path = target_dir/random.choice(available_files)
     try:
         with Image.open(image_path.parent/f"_rendered_{image_path.name}") as img_to_load:
@@ -68,14 +72,21 @@ async def test_function(interaction: discord.Interaction):
             iterations_needed = int(img_to_load.text["iter"])
         await interaction.response.send_message(f"Rendering... ({iterations_needed} iterations needed, ~{round(iterations_needed / 90)}s)")
         bigger_image_path = await asyncio.to_thread(get_big_image, image_path)
+    is_interacting[interaction.user.id] = False
     await interaction.followup.send("meow mrrp", file=discord.File(bigger_image_path))
 
 @cmd_tree.command(name="new_random", description="generate a new random series of images and save them to my hard drive (don't abuse this please)")
 async def test_function_2(interaction: discord.Interaction):
+    global is_interacting
+    if interaction.user.id in is_interacting:
+        await interaction.response.send_message("You are already sending a command!")
+        return
+    is_interacting[interaction.user.id] = True
     await interaction.response.defer()
     new_images = await asyncio.to_thread(generate_images_2, 1e-7, 1e-3)
     for i, j in new_images:
         i.save(target_dir/f"{abs(hash(j))}.png", pnginfo=j)
+    is_interacting[interaction.user.id] = False
     await interaction.followup.send(f"Added {len(new_images)} new images")
 
 # catalogue available images
@@ -84,4 +95,5 @@ files = os.listdir(target_dir)
 available_files = []
 
 update_files()
+is_interacting = {}
 client.run(dotenv.dotenv_values(".env")["DISCORD_TOKEN"])
