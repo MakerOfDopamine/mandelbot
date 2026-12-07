@@ -15,6 +15,15 @@ intents = discord.Intents.default()
 client = discord.Client(intents=intents)
 cmd_tree = discord.app_commands.CommandTree(client)
 
+def update_files():
+    global files, available_files
+    files = os.listdir(target_dir)
+    available_files = []
+
+    for x in files:
+        if x.split(".")[-1] == "png":
+            available_files.append(x)
+
 @client.event
 async def on_ready():
     print(f'We have logged in as {client.user}')
@@ -74,8 +83,5 @@ target_dir = pathlib.Path(os.path.abspath(os.path.curdir))/"ratings"
 files = os.listdir(target_dir)
 available_files = []
 
-for x in files:
-    if x.split(".")[-1] == "png":
-        available_files.append(x)
-
+update_files()
 client.run(dotenv.dotenv_values(".env")["DISCORD_TOKEN"])
