@@ -39,6 +39,8 @@ for i, j in enumerate(vals):
 data_raw_mean = data_raw.mean(axis=0)
 data_raw_std = data_raw.std(axis=0)
 
+print(data_raw_mean, data_raw_std)
+
 data_raw = np.nan_to_num((data_raw - data_raw_mean) / data_raw_std)
 
 data = data_raw[rows[:, 0]] - data_raw[rows[:, 1]]
