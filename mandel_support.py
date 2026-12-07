@@ -47,7 +47,7 @@ def mandelbrot(data, iters = 50, offset_mask = None):
     final_count = np.zeros(c.shape[1:])
     final_count.fill(iters)
     z = np.zeros(c.shape)   
-    if offset_mask is None: offset_mask = np.zeros(c.shape[1:], dtype=np.bool)
+    if offset_mask is None: offset_mask = np.zeros(c.shape[1:], dtype=bool)
 
     for i in range(iters):
         z2 = z * z
@@ -74,7 +74,7 @@ def mandel_highprec(rc, ic, zoom, iters = 50, offset_mask = None):
     zr = gmpy2.mpfr('0')
     zi = gmpy2.mpfr('0')
     ref_orbit = [(gmpy2.mpfr('0'), gmpy2.mpfr('0'))]
-    if offset_mask is None: offset_mask = np.zeros(rc.shape, dtype=np.bool)
+    if offset_mask is None: offset_mask = np.zeros(rc.shape, dtype=bool)
 
     K = 0
     for i in range(iters):
@@ -108,7 +108,7 @@ def mandel_highprec(rc, ic, zoom, iters = 50, offset_mask = None):
     posi = np.zeros((1200, 800))
     escape_iters = np.zeros((1200, 800))
     escape_iters.fill(iters)
-    nescaped = np.zeros((1200, 800), dtype=np.bool)
+    nescaped = np.zeros((1200, 800), dtype=bool)
     nescaped.fill(1)
     posr2 = np.zeros((1200, 800))
 

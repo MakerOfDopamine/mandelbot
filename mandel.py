@@ -272,7 +272,7 @@ def main():
                 settings = (settings[0] - (offset[0] / 400) * settings[2], settings[1] - (offset[1] / 400) * settings[2], settings[2])
                 is_dragging = False
 
-                offset_mask = np.zeros((1200, 800), dtype=np.bool)
+                offset_mask = np.zeros((1200, 800), dtype=bool)
                 complement = np.zeros((1200, 800))
                 if offset[0] > 0:
                     if offset[1] > 0:
